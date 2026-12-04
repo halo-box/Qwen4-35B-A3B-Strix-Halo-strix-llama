@@ -1,0 +1,6 @@
+# 262k lanes against 1M lanes: does the window size alone change speed? Vulkan, q8_0 KV, the default draft.
+# Same depths on both, then the depths only 1M reaches. Each row a fresh server.
+p1-262k   | PARALLEL=1 CONTEXT_PER_SLOT=262144                | --clients 1 --prefill 8192,131072
+p1-1m     | PARALLEL=1 CONTEXT_PER_SLOT=1048576               | --clients 1 --prefill 8192,131072,524288
+p4-1m     | PARALLEL=4 CONTEXT_PER_SLOT=1048576               | --clients 1,2,4 --prefill ""
+p8-unified | PARALLEL=8 CONTEXT_PER_SLOT=131072 KV_UNIFIED=1  | --clients 1,2,4,8 --prefill ""

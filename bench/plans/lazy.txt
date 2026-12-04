@@ -1,0 +1,5 @@
+# The PLE n-gram table read from disk (on-direct) or kept in host RAM (off): one request and eight, Vulkan, the defaults otherwise.
+lazy-direct-p1 | PARALLEL=1 LAZY_MODE=on-direct | --clients 1 --prefill 8192,32768
+lazy-off-p1    | PARALLEL=1 LAZY_MODE=off       | --clients 1 --prefill 8192,32768
+lazy-direct-p8 | PARALLEL=8 LAZY_MODE=on-direct | --clients 8 --prefill ""
+lazy-off-p8    | PARALLEL=8 LAZY_MODE=off       | --clients 8 --prefill ""
