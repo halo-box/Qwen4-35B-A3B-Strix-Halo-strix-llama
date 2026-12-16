@@ -6,12 +6,14 @@ This recipe is glue around other people's work. Where a file, setting or idea ca
 
 - `media/halo-box.png`: the Halo Box logo, from [halo-box/strix-llama.cpp](https://github.com/halo-box/strix-llama.cpp).
 - [halo-box/strix-llama.cpp](https://github.com/halo-box/strix-llama.cpp): the Strix Halo fork of llama.cpp this
-  recipe serves with, from its own `server-vulkan` and `server-rocm` images (b13672, master `94ec9a3dd`). It includes
+  recipe serves with, from its own `server-vulkan` and `server-rocm` images (b13721, master `6f65f2c76`). It includes
   [#343](https://github.com/halo-box/strix-llama.cpp/pull/343) by [Nathanw1014](https://github.com/Nathanw1014) (the
   Qwen4 port, from [ggml-org/llama.cpp#33626](https://github.com/ggml-org/llama.cpp/pull/33626)),
   [#147](https://github.com/halo-box/strix-llama.cpp/pull/147) by [LaurentZuijdwijk](https://github.com/LaurentZuijdwijk)
-  (`--spec-n-rs-seq`, recurrent-state rollback for drafts on a hybrid model) and
-  [#151](https://github.com/halo-box/strix-llama.cpp/pull/151) (`--spec-draft-max-slots`).
+  (`--spec-n-rs-seq`, recurrent-state rollback for drafts on a hybrid model),
+  [#151](https://github.com/halo-box/strix-llama.cpp/pull/151) (`--spec-draft-max-slots`),
+  [#345](https://github.com/halo-box/strix-llama.cpp/pull/345) (HIP QSA prefill with a q8_0 cache) and
+  [#347](https://github.com/halo-box/strix-llama.cpp/pull/347) (faster HIP decode for Qwen4).
 - [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) and [ggml](https://github.com/ggml-org/ggml), by
   Georgi Gerganov and the llama.cpp contributors (MIT): the Qwen4 architecture
   ([#33626](https://github.com/ggml-org/llama.cpp/pull/33626)), the MTP draft

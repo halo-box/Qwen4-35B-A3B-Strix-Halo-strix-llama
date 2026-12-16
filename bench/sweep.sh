@@ -10,7 +10,7 @@
 #   rocm-c4      | BACKEND=rocm PARALLEL=4              | --clients 1,2,3,4 --prefill ""
 #
 # Each run waits for an idle machine (no build, no leftover llama-server, writes flushed)
-# and writes results/sparkdash/<label>.md and .json. A server that will
+# and writes results/sparkdash/<label>.md, .json and .server.log (the server's log). A server that will
 # not exit stops the sweep: a wedged amdgpu driver needs a reboot.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -55,6 +55,7 @@ while IFS='|' read -r label settings speed_args; do
     eval "args=($speed_args)"
     python3 -I bench/sparkdash.py --label "$label" "${args[@]}" >> "$LOG" 2>&1 < /dev/null \
         || log "$label: sparkdash.py failed"
+    docker logs "$CONTAINER_NAME" > "results/sparkdash/$label.server.log" 2>&1
     ./stop.sh >/dev/null 2>&1
     log "$label: done"
 done < "$PLAN"

@@ -8,19 +8,20 @@ OpenAI-compatible API. Several requests run at once, each with its own context w
 speeds up decode. It uses the official [strix-llama.cpp](https://github.com/halo-box/strix-llama.cpp) images, so
 nothing is built on your machine.
 
-> **Status: partly measured.** The scripts are the sibling
-> [27B recipe](https://github.com/halo-box/Qwen3.8-27B-Strix-Halo-strix-llama)'s. Memory is measured on both backends up to
-> 8 × 262k and 2-3 × 1M. Speed figures are open (see [Open work](#open-work)).
+> **Status: measured on b13721.** The engine is master `6f65f2c76` (b13721). Speed, drafts and memory are measured on
+> both backends. Today's master (b13753) crashes under load with any draft
+> ([#377](https://github.com/halo-box/strix-llama.cpp/issues/377)), so the recipe stays on b13721 until it is fixed. The
+> window, slot and quality sweeps are open (see [Open work](#open-work)).
 
 ## At a glance
 
 | | Vulkan (default) | ROCm (`BACKEND=rocm`) |
 | --- | ---: | ---: |
 | Requests at once, each with a 262,144-token window | 8 | 8 |
-| Decode, one request (prose / code) | 52.2 / 72.0 tok/s | 50.2 / 66.2 tok/s |
-| Decode, 8 requests together (prose / code) | 69.3 / 90.9 tok/s | 62.3 / 81.0 tok/s |
-| Prefill, 32k / 128k-token prompt | 2,004 / 1,719 tok/s | 2,123 / 1,851 tok/s |
-| GPU memory, once loaded | 63.3 GiB | 65.4 GiB |
+| Decode, one request (prose / code) | 55.5 / 95.6 tok/s | 57.3 / 92.8 tok/s |
+| Decode, 8 requests together (prose / code) | 74.7 / 143.3 tok/s | 67.2 / 142.5 tok/s |
+| Prefill, 32k / 128k-token prompt | 2,214 / 1,877 tok/s | 2,467 / 2,097 tok/s |
+| GPU memory, once loaded | 63.3 GiB | 64.8 GiB |
 
 ## Quick start
 
@@ -127,7 +128,7 @@ The server allocates each window when it starts, so a larger window costs memory
 | Default | none | 8 × 262,144 | 63.3 GiB |
 | Full window | `PARALLEL=auto CONTEXT_PER_SLOT=1048576` | 4 × 1,048,576 with 108.8 GiB of budget | ~105 GiB (3 × 1M: 84.2 GiB) |
 | Long windows for eight | `PARALLEL=8 CONTEXT_PER_SLOT=auto` | 8 × ~528k | ~106 GiB |
-| Shared pool | `PARALLEL=8 CONTEXT_PER_SLOT=131072 KV_UNIFIED=1` | 8 sharing 1,048,576 tokens | not measured |
+| Shared pool | `PARALLEL=8 CONTEXT_PER_SLOT=131072 KV_UNIFIED=1` | 8 sharing 1,048,576 tokens | 46.4 GiB |
 
 The model card suggests up to 262,144 tokens of reasoning and 131,072 of answer for agentic tasks. That is more than a
 whole 262k window, prompt not counted. For long agentic runs, use the full-window profile or the shared pool.
@@ -139,47 +140,72 @@ ten seconds, and `start.sh` killed the load. When the pool is full, new tokens h
 
 ## Performance
 
-`bench/plans/backend.txt`, sparkDash with the settings of Mia's Qwen3.8 recipes (as in the 27B recipe), 8 × 262k,
-q8_0 KV, MTP with adaptive drafts. Decode is the median of three runs; aggregate is all requests together. One sweep
-each, so a row can vary by several percent.
+### Backends and drafts
 
-| | Vulkan | ROCm | ROCm + #347 |
-| --- | ---: | ---: | ---: |
-| Decode, prose, 1 / 4 / 8 requests (aggregate) | 52.2 / 63.6 / 69.3 tok/s | 50.2 / 57.9 / 62.3 tok/s | 49.2 / 60.2 / 60.8 tok/s |
-| Decode, code, 1 / 4 / 8 requests (aggregate) | 72.0 / 87.6 / 90.9 tok/s | 66.2 / 78.5 / 81.0 tok/s | 65.8 / 84.7 / 81.6 tok/s |
-| Prefill, 8k / 32k / 128k | 1,989 / 2,004 / 1,719 tok/s | 2,169 / 2,123 / 1,851 tok/s | 2,177 / 2,145 / 1,851 tok/s |
+`bench/plans/backend.txt` on b13721, sparkDash with the settings of Mia's Qwen3.8 recipes (as in the 27B recipe),
+8 × 262k, q8_0 KV, adaptive drafts of up to 3 tokens. Decode is the median of three runs; aggregate is all requests
+together. One sweep each, so a row can vary by several percent.
 
-Vulkan ran on the pinned b13672 image. Nothing between it and master `4b4ec2d` touches Vulkan, so its numbers hold
-for that image too. ROCm ran on a local image of master `4b4ec2d`, which has #345 and is the same code as the first
-published image after b13672. ROCm + #347 is a local image of
-[#347](https://github.com/halo-box/strix-llama.cpp/pull/347), which this recipe does not ship.
+| | Vulkan, MTP (default) | ROCm, MTP | Vulkan, DFlash2 | ROCm, DFlash2 |
+| --- | ---: | ---: | ---: | ---: |
+| Decode, prose, 1 / 4 / 8 requests (aggregate) | 55.5 / 67.7 / 74.7 | 57.3 / 67.3 / 67.2 | 52.7 / 70.1 / 107.4 | 49.5 / 64.1 / 103.8 |
+| Decode, code, 1 / 4 / 8 requests (aggregate) | 95.6 / 124.5 / 143.3 | 92.8 / 91.0 / 142.5 | 85.9 / 106.4 / 145.3 | 78.6 / 99.4 / 140.8 |
+| Prefill, 8k / 32k / 128k | 2,248 / 2,214 / 1,877 | 2,507 / 2,467 / 2,097 | 2,402 / 2,341 / 2,019 | 2,580 / 2,507 / 2,165 |
 
-Vulkan decodes 4 to 12% faster than ROCm, and ROCm prefills 6 to 9% faster. Decode is most of the time in an agent
-or chat session, so Vulkan is the default. #347's faster HIP decode (+7.7% tg128 without a draft) does not show
-through MTP drafts at this level of noise.
+All figures are tok/s.
+
+- **Backend.** For one request the two decode within 3%. With more requests Vulkan is ahead: 11% on prose with 8,
+  37% on code with 4. ROCm prefills 11 to 12% faster. Decode is most of the time in an agent or chat session, so
+  Vulkan is the default. For long prompts, `BACKEND=rocm`.
+- **Draft.** The MTP head is ahead for one request and for code with 4. With 8 requests, DFlash2 decodes prose 44%
+  faster (107.4 against 74.7 tok/s) and code as fast, prefills 6 to 8% faster and takes 6.8 GiB less GPU memory. For
+  a server that is often full, `DRAFT=dflash`.
+
+Against b13672, the previous pin, the default is 6 to 8% faster on prose, 33 to 58% faster on code and 9 to 13% faster
+at prefill. b13672 gave 52.2 / 63.6 / 69.3 tok/s (prose), 72.0 / 87.6 / 90.9 tok/s (code) and 1,989 / 2,004 / 1,719
+tok/s (prefill).
+
+### Draft length
+
+`bench/plans/draft.txt` on b13721: one request, a 262k window, Vulkan, q8_0 KV. Decode only, median of three runs.
+
+| Draft | Prose | Code |
+| --- | ---: | ---: |
+| none | 53.5 tok/s | 53.9 tok/s |
+| MTP, 1 / 2 / 3 / 4 tokens | 64.4 / 67.5 / 62.8 / 54.3 tok/s | 75.3 / 88.9 / 97.1 / 101.2 tok/s |
+| MTP, 3 tokens, adaptive (default) | 60.8 tok/s | 96.9 tok/s |
+| DFlash2, 2 / 3 / 5 / 7 tokens | 59.0 / 60.0 / 53.4 / 44.8 tok/s | 84.7 / 94.4 / 97.4 / 92.2 tok/s |
+| DFlash2, 3 / 5 tokens, adaptive | 55.5 / 51.7 tok/s | 85.2 / 86.7 tok/s |
+
+Prose accepts fewer draft tokens than code, so short drafts suit it and long drafts suit code. Adaptive drafts of up
+to 3 MTP tokens come within 7 tok/s of the best fixed length on both.
 
 ## Memory
 
-`bench/memory.sh bench/plans/memory-vulkan.txt`, Vulkan, q8_0 KV, ubatch 2048, MTP and vision on, the PLE table on
-disk, after a fresh boot:
+`bench/memory.sh bench/plans/memory-vulkan.txt` on b13721, Vulkan, q8_0 KV, ubatch 2048, MTP and vision on, the PLE
+table on disk, after a fresh boot. The figures leave out the 1.3 GiB of GTT that other programs on the test machine
+held.
 
 | Requests × window | KV, index cache, recurrent state, MTP KV | GTT once loaded |
 | --- | ---: | ---: |
 | 1 × 262,144 | 3.5 GiB | 32.0 GiB |
 | 4 × 262,144 | 14.1 GiB | 43.9 GiB |
 | 8 × 262,144 (default) | 28.3 GiB | 63.3 GiB |
-| 1 × 262,144, f16 KV | 6.4 GiB | 34.4 GiB |
-| 1 × 1,048,576 | 13.4 GiB | 43.5 GiB |
-| 2 × 1,048,576 | 26.8 GiB | 61.7 GiB |
+| 8 × 262,144, `DRAFT=dflash` | 26.0 GiB | 56.5 GiB |
+| 1 × 262,144, f16 KV | 6.4 GiB | 34.3 GiB |
+| 1 × 1,048,576 | 13.4 GiB | 43.3 GiB |
+| 2 × 1,048,576 | 26.8 GiB | 61.8 GiB |
 | 3 × 1,048,576 | 40.2 GiB | 84.2 GiB |
+| 8 × 131,072, one shared pool | 15.1 GiB | 46.4 GiB |
 
-ROCm, same plans (`memory-rocm.txt`): 32.4, 45.8 and 65.4 GiB at 1, 4 and 8 × 262k, 35.4 GiB with an f16 cache,
-45.3 and 64.7 GiB at 1 and 2 × 1M. That is 0.4 to 2 GiB more than Vulkan, in the compute buffers.
+ROCm, same plans (`memory-rocm.txt`): 32.4, 45.5 and 64.8 GiB at 1, 4 and 8 × 262k, 57.8 GiB with DFlash2,
+35.4 GiB with an f16 cache, 45.1 and 64.1 GiB at 1 and 2 × 1M. That is 0.4 to 2.3 GiB more than Vulkan, in the
+compute buffers. These are the same as on b13672, within 0.6 GiB.
 
 The model, its MTP head and the vision tower take 24.1 GiB on the GPU. The memory plan in `start.sh` counts 27.1 GiB
 (27.6 on ROCm) plus 4.9 GiB for each 262,144 tokens of total context (`MODEL_GIB`, `COMPUTE_GIB`,
-`KV_GIB_PER_262K`). That is above
-every row here, by at most 3 GiB. Under load Vulkan takes more than once loaded, as it fills pages when prompts grow.
+`KV_GIB_PER_262K`). That is at or above every row here, by at most 4.5 GiB (at 2 × 1M), and 10 GiB above with
+DFlash2. Under load Vulkan takes more than once loaded, as it fills pages when prompts grow.
 That peak is not measured yet.
 
 Qwen4 also has a PLE n-gram table: 16 heads of about 10M rows, 10.7 GiB. The server only looks up a few rows of it
@@ -215,7 +241,7 @@ variable.
 | `KV_DTYPE` | `q8_0` | KV cache type |
 | `UBATCH` | `2048` | prompt batch size |
 | `LAZY_MODE` | `on-direct` | the PLE n-gram table: `on-direct` reads its rows from disk, `off` keeps it in host RAM (10.7 GiB) |
-| `DRAFT` | `mtp` | `mtp` (unsloth's MTP head), `dflash` (RadixArk's DFlash2, needs an image past b13672) or `none` |
+| `DRAFT` | `mtp` | `mtp` (unsloth's MTP head), `dflash` (RadixArk's DFlash2) or `none` |
 | `DRAFT_N` / `DRAFT_FILE` | `3` / per draft | draft length and file |
 | `DRAFT_ADAPTIVE` | `1` | size each draft from measured acceptance instead of always drafting `DRAFT_N` |
 | `SPEC_DRAFT_MAX_SLOTS` | `0` | draft only while at most this many requests generate; 0 drafts always |
@@ -238,19 +264,21 @@ variable.
 
 ## Open work
 
-- **Engine pin.** The images are b13672 (master `94ec9a3dd`, the Qwen4 port). Master `4b4ec2dbd` adds HIP QSA
-  prefill for this model's GQA 8 and a q8_0 K/V cache
-  ([#345](https://github.com/halo-box/strix-llama.cpp/pull/345)): without it, ROCm prefill at depth falls back to the
-  CPU or to the masked route. Pin the first published image built from it. Faster HIP decode
-  ([#347](https://github.com/halo-box/strix-llama.cpp/pull/347), +7.7% tg128) is not merged and is not in this recipe.
-- **DFlash2.** Serving the DFlash2 draft needs the Qwen4 DFlash2 support, which is not on master yet. `DRAFT=dflash`
-  is ready for an image that has it, and `bench/plans/draft.txt` compares it with the MTP head.
-- **Device lost after a long uptime.** Before a reboot, after 6.5 days of GPU work in one boot, the 4 × 262k load
-  failed with `vk::DeviceLostError` and `Couldn't update BO_VA (-12)`. After the reboot the same load and every larger
-  one passed, so it was the boot's state: the failure the Flash-Next and 27B notes describe.
+- **Engine pin.** The images are b13721 (master `6f65f2c76`), with
+  [#345](https://github.com/halo-box/strix-llama.cpp/pull/345) (HIP QSA prefill),
+  [#347](https://github.com/halo-box/strix-llama.cpp/pull/347) (HIP decode) and
+  [#353](https://github.com/halo-box/strix-llama.cpp/pull/353) (the MTP hidden norm for Qwen4). b13753 (master
+  `0d74e79f9`) aborts with `failed to remove sequence N with p0=...` within minutes at 8 × 262k under mixed decode
+  and prefill, with MTP or DFlash2, on both backends and after a fresh boot
+  ([#377](https://github.com/halo-box/strix-llama.cpp/issues/377)). Move the pin once a published image fixes it, and
+  run `bench/plans/backend.txt` again: its DFlash2 rows run prefill too, which is what catches this.
+- **Device lost after a long uptime.** After 6.5 days of GPU work in one boot, the 4 × 262k load failed with
+  `vk::DeviceLostError` and `Couldn't update BO_VA (-12)`. After 10 days, the 3 × 1M load stuck in the kernel
+  (`amdgpu_vm_bo_update`, the process unkillable), and only a reboot freed its 85 GiB of GTT. After each reboot the
+  same loads passed, so it is the boot's state: the failure the Flash-Next and 27B notes describe.
 - **The PLE table on disk.** `LAZY_MODE=on-direct` is not yet measured against `off` on this model.
-- **Measurements.** `bench/memory.sh` (both memory plans), then `bench/plans/draft.txt`, `prefill.txt`, `slots.txt`,
-  `window.txt` and `readme.txt` with `bench/sweep.sh`, then `bench/quality.sh` and `tests/check.py --window --long`.
+- **Measurements.** `bench/plans/prefill.txt`, `slots.txt`, `window.txt` and `readme.txt` with `bench/sweep.sh`, then
+  `bench/quality.sh` and `tests/check.py --window --long`.
   They set the defaults, the tables above and the figures in `scripts/config.sh`.
 
 ## Checks
@@ -263,7 +291,8 @@ tests/host_test.sh                  # GPU detection against fake KFD topologies,
 tests/bootloader_test.sh            # setup.sh's package and kernel parameter steps on each boot loader, in containers
 ```
 
-The checks against a running server have not run on this model yet.
+`tests/check.py` passes on b13721 at the default 8 × 262k (Vulkan, MTP), with `DRAFT=dflash` and with
+`BACKEND=rocm`. `--window` and `--long` have not run yet.
 
 ## Requirements
 
@@ -289,7 +318,7 @@ bench/quality.sh                                              # what the q8_0 KV
 
 `bench/sparkdash.py` starts sparkDash (`sparkdash:da20ac5`) in a container on the host network, registers this
 machine as a local unit and runs the benchmarks through sparkDash's API. Results go to `results/sparkdash/<label>.md`
-and `.json`.
+and `.json`. `bench/sweep.sh` also keeps each server's log as `<label>.server.log`.
 
 ## Notes
 

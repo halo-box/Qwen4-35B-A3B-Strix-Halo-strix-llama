@@ -1,7 +1,8 @@
-# The README memory table and the plan's figures: UD-Q4_K_XL, ubatch 2048, the MTP head and vision on. Smallest first; bench/memory.sh stops at the first that does not load.
+# The README memory table and the plan's figures: UD-Q4_K_XL, ubatch 2048, the MTP head (or DFlash2 where the label says) and vision on. Smallest first; bench/memory.sh stops at the first that does not load.
 rocm q8 1x262k     | BACKEND=rocm PARALLEL=1 CONTEXT_PER_SLOT=262144
 rocm q8 4x262k     | BACKEND=rocm PARALLEL=4 CONTEXT_PER_SLOT=262144
 rocm q8 8x262k     | BACKEND=rocm PARALLEL=8 CONTEXT_PER_SLOT=262144
+rocm q8 8x262k dflash | BACKEND=rocm PARALLEL=8 CONTEXT_PER_SLOT=262144 DRAFT=dflash
 rocm f16 1x262k    | BACKEND=rocm PARALLEL=1 CONTEXT_PER_SLOT=262144 KV_DTYPE=f16
 rocm q8 1x1M       | BACKEND=rocm PARALLEL=1 CONTEXT_PER_SLOT=1048576
 rocm q8 2x1M       | BACKEND=rocm PARALLEL=2 CONTEXT_PER_SLOT=1048576

@@ -1,2 +1,0 @@
-# ROCm on what the recipe will ship: a local image of master 4b4ec2d (#345, not #347), the same code as the first published image after b13672.
-rocm-master-p8 | BACKEND=rocm PARALLEL=8 IMAGE=strix-llama.cpp:server-rocm-4b4ec2d | --clients 1,4,8 --prefill 8192,32768,131072

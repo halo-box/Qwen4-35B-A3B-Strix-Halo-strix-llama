@@ -16,8 +16,8 @@ fi
 # ── Engine ───────────────────────────────────────────────────────────────────
 : "${BACKEND:=vulkan}"                # vulkan | rocm
 case "$BACKEND" in
-    rocm)   : "${IMAGE:=ghcr.io/halo-box/strix-llama.cpp:server-rocm-b13672@sha256:e5a9396b14e2662a393e77be038af6367fe8f54e8d285d423bb09b04feb77e5f}" ;;
-    vulkan) : "${IMAGE:=ghcr.io/halo-box/strix-llama.cpp:server-vulkan-b13672@sha256:c6f9d90471e8df2839b4ea73c9d6a933a73578112e2d2a4891a30699752b695c}" ;;
+    rocm)   : "${IMAGE:=ghcr.io/halo-box/strix-llama.cpp:server-rocm-b13721@sha256:4433a321d760db2be00cf3eb4047eeca4bdf77cc57d52a937bee7207c538c3cd}" ;;
+    vulkan) : "${IMAGE:=ghcr.io/halo-box/strix-llama.cpp:server-vulkan-b13721@sha256:f27b8c79f98a115135e0643f27790cd670e8621ecc0799642e8100ff4df474c9}" ;;
     *) echo "Error: BACKEND must be rocm or vulkan, got '$BACKEND'" >&2; exit 1 ;;
 esac
 : "${SERVER_BIN:=}"                     # llama-server in an image whose entrypoint is not it; empty: the image's entrypoint
@@ -47,7 +47,7 @@ esac
 : "${LOAD_MODE:=none}"                 # none | dio | mmap. Not mmap: on Vulkan it intermittently wedges amdgpu, on ROCm KFD refuses it
 
 # ── Speculative decoding ─────────────────────────────────────────────────────
-: "${DRAFT:=mtp}"                      # mtp (unsloth's MTP head) | dflash (RadixArk's DFlash2; needs an engine past b13672) | none
+: "${DRAFT:=mtp}"                      # mtp (unsloth's MTP head) | dflash (RadixArk's DFlash2) | none
 case "$DRAFT" in
     mtp)    : "${DRAFT_FILE:=mtp-Qwen4-35B-A3B-Q8_0.gguf}"; : "${SPEC_TYPE:=draft-mtp}"; : "${DRAFT_N:=3}" ;;
     dflash) : "${DRAFT_FILE:=Qwen4-35B-A3B-DFlash2-Q8_0.gguf}"; : "${SPEC_TYPE:=draft-dflash2}"; : "${DRAFT_N:=3}" ;;
@@ -69,9 +69,9 @@ esac
 : "${EXTRA_ARGS:=}"                    # appended to llama-server; they win over the above
 : "${READY_TIMEOUT:=1200}"             # seconds start.sh waits for /health
 # GPU memory. Vulkan from bench/memory.sh (UD-Q4_K_XL, MTP and vision on, ubatch 2048, PLE table on disk), GTT once loaded:
-# 32.0 GiB at 1 x 262k, 43.9 at 4, 63.3 at 8, 43.5 at 1 x 1M, 61.7 at 2, 84.2 at 3. KV is 3.5 GiB a 262k window (6.4 with f16);
-# compute grows ~1.4 GiB with each 262k of total context, so it is carried in KV_GIB_PER_262K. The fit is high by at most 3 GiB.
-# ROCm, same plans: 32.4 GiB at 1 x 262k, 45.8 at 4, 65.4 at 8, 45.3 at 1 x 1M, 64.7 at 2; 0.5 GiB more fixed compute.
+# 32.0 GiB at 1 x 262k, 43.9 at 4, 63.3 at 8, 43.3 at 1 x 1M, 61.8 at 2, 84.2 at 3 (b13721). KV is 3.5 GiB a 262k window (6.4 with f16);
+# compute grows ~1.4 GiB with each 262k of total context, so it is carried in KV_GIB_PER_262K. The fit is high by at most 4.5 GiB.
+# ROCm, same plans: 32.4 GiB at 1 x 262k, 45.5 at 4, 64.8 at 8, 45.1 at 1 x 1M, 64.1 at 2; 0.5 GiB more fixed compute.
 : "${MODEL_GIB:=24.1}"                 # the model, its MTP head and vision tower (DFlash2 is 1.5 GiB smaller)
 if [[ $BACKEND == rocm ]]; then
     : "${COMPUTE_GIB:=3.5}"

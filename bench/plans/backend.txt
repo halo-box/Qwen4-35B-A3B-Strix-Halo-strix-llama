@@ -1,4 +1,5 @@
-# Which backend is the default: both at 8 x 262k, q8_0 KV, MTP, the defaults otherwise. ROCm on a local image of
-# strix-llama.cpp #347 (e59e505, on master 4b4ec2d: #345's HIP QSA and #347's HIP decode); Vulkan on b13672, as neither touches Vulkan.
-vk-p8   | BACKEND=vulkan PARALLEL=8                                                  | --clients 1,4,8 --prefill 8192,32768,131072
-rocm-p8 | BACKEND=rocm PARALLEL=8 IMAGE=strix-llama.cpp:server-rocm-pr347-e59e505   | --clients 1,4,8 --prefill 8192,32768,131072
+# Which backend and draft are the default: both at 8 x 262k, q8_0 KV, the defaults otherwise, on the pinned images.
+vk-p8          | BACKEND=vulkan PARALLEL=8                | --clients 1,4,8 --prefill 8192,32768,131072
+rocm-p8        | BACKEND=rocm PARALLEL=8                  | --clients 1,4,8 --prefill 8192,32768,131072
+vk-p8-dflash   | BACKEND=vulkan PARALLEL=8 DRAFT=dflash   | --clients 1,4,8 --prefill 8192,32768,131072
+rocm-p8-dflash | BACKEND=rocm PARALLEL=8 DRAFT=dflash     | --clients 1,4,8 --prefill 8192,32768,131072
